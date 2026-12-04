@@ -76,7 +76,7 @@ input.f,select.f,textarea.f{font-family:Arial,sans-serif;font-weight:bold;font-s
  <details id="cfg"><summary>Google Sheet connection</summary>
   <div class="r" style="margin-top:8px"><input id="url" placeholder="Apps Script web app URL (…/exec)"><input id="pass" type="password" placeholder="Staff passcode" style="max-width:180px"><button id="cbtn" onclick="saveCfg()">Connect</button></div>
  </details>
- <div class="r"><input id="q" placeholder="🔍 Search saved students by name or ID number…" oninput="render()"><button onclick="refresh()">↻ Refresh</button></div>
+ <div class="r"><input id="q" placeholder="🔍 Search saved students by name…" oninput="render()"><button onclick="refresh()">↻ Refresh</button></div>
  <div id="msg"></div>
  <div class="wrap"><table class="lst"><thead><tr><th>Student</th><th>Test date</th><th>Overall</th><th>CEFR</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
 </div>
@@ -94,7 +94,7 @@ input.f,select.f,textarea.f{font-family:Arial,sans-serif;font-weight:bold;font-s
    <div class="row" style="margin-top:3mm;gap:6px">
     <span class="lab">Centre Number</span><input class="f" data-k="centre" style="width:34mm">
     <span class="lab" style="margin-left:auto">Date</span><input class="f" data-k="date" style="width:34mm">
-    <span class="lab">Student's ID Number</span><input class="f" data-k="sid" style="width:36mm">
+    
    </div>
   </div>
 
@@ -175,9 +175,11 @@ async function api(action,extra){
   const r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,pass:cfg.pass||'',...extra})});
   const j=await r.json();if(!j.ok)throw new Error(j.error||'Request failed');return j}
 function saveCfg(){cfg={url:SHEET_URL||$('#url').value.trim(),pass:$('#pass').value};ls(KEY+'-cfg',cfg);refresh()}
+const MON=['JAN','FEB','MAR','APR','MAY','JUNE','JULY','AUG','SEPT','OCT','NOV','DEC'];
+function tidy(r){['date','sdate','dob'].forEach(k=>{const v=r[k],m=/^\w{3} (\w{3}) (\d+) (\d{4}) .*GMT/.exec(v||'');if(m){const mi=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].indexOf(m[1]),d=+m[2];r[k]=k==='dob'?String(d).padStart(2,'0')+'/'+String(mi+1).padStart(2,'0')+'/'+m[3]:MON[mi]+'. '+d+', '+m[3]}});return r}
 async function refresh(){
   if(!cfg.url){render();return say('Not connected to Google Sheet — records are stored on this browser only.')}
-  say('Loading…');try{recs=(await api('list')).records;ls(KEY+'-recs',recs);say(recs.length+' saved reports (Google Sheet).')}catch(e){say('Could not load: '+e.message)}render()}
+  say('Loading…');try{recs=(await api('list')).records.map(tidy);ls(KEY+'-recs',recs);say(recs.length+' saved reports (Google Sheet).')}catch(e){say('Could not load: '+e.message)}render()}
 async function saveRec(){
   if(!(st.family||st.first||st.english||st.sid))return say('Enter a name or ID first.');
   const key=(st.sid||[st.family,st.first,st.dob].join('-')).trim().toUpperCase();
@@ -188,7 +190,8 @@ async function saveRec(){
 function render(){
   const q=$('#q').value.trim().toLowerCase();
   const rows=recs.filter(r=>!q||[r.family,r.first,r.english,r.sid].join(' ').toLowerCase().includes(q));
-  $('#tb').innerHTML=rows.length?rows.map(r=>{const i=recs.indexOf(r);return`<tr class="rw" onclick="loadRec(${i})"><td><b>${esc(r.english||r.first||'')} ${esc(r.family||'')}</b><div class="sub">${esc(r.sid||'no ID')}</div></td><td>${esc(r.date)}</td><td><b>${esc(r.overall)}</b></td><td>${esc(r.cefr)}</td><td><button onclick="event.stopPropagation();delRec(${i})" title="Delete">✕</button></td></tr>`}).join(''):'<tr><td colspan="5" style="color:#8b94a8">No saved reports found.</td></tr>'}
+  $('#tb').innerHTML=rows.length?rows.map(r=>{const i=recs.indexOf(r);return`<tr class="rw" onclick="loadRec(${i})"><td><b>${esc(nm(r))}</b></td><td>${esc(r.date)}</td><td><b>${esc(r.overall)}</b></td><td>${esc(r.cefr)}</td><td><button onclick="event.stopPropagation();delRec(${i})" title="Delete">✕</button></td></tr>`}).join(''):'<tr><td colspan="5" style="color:#8b94a8">No saved reports found.</td></tr>'}
+const nm=r=>{const n=[r.first,r.family].filter(Boolean).join(' ').trim(),e=(r.english||'').trim();return n?(e?`${n} [${e}]`:n):(e?`[${e}]`:'(no name)')};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function loadRec(i){st={...recs[i]};delete st.rid;delete st.saved;delete st.overall;delete st.cefr;ls(KEY,st);fill();say('Loaded — ready to print.');scrollTo({top:document.body.scrollHeight,behavior:'smooth'})}
 async function delRec(i){const r=recs[i];if(!confirm('Delete this saved report?'))return;recs.splice(i,1);ls(KEY+'-recs',recs);render();
